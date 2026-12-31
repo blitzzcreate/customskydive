@@ -1,0 +1,147 @@
+import AppKit
+import FridayCore
+import SwiftUI
+
+@main
+@MainActor
+enum Main {
+    static let delegate = AppDelegate()
+
+    static func main() {
+        // Writing to a Claude process that just quit shouldn't take Friday down too.
+        signal(SIGPIPE, SIG_IGN)
+        let app = NSApplication.shared
+        if CommandLine.arguments.contains("--self-test") {
+            Task { await SelfTest.run() }
+            app.run()
+        }
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        app.run()
+    }
+}
+
+/// Floats above everything without taking focus from the app you're using.
+final class OrbPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let friday = FridayController()
+    private var panel: OrbPanel!
+    private var statusItem: NSStatusItem!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        makePanel()
+        makeMenu()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(place), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        watchLayout()
+        Task { await friday.start() }
+    }
+
+    private func makePanel() {
+        panel = OrbPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let host = NSHostingView(rootView: RootView(friday: friday))
+        host.sizingOptions = []
+        panel.contentView = host
+        place()
+        panel.orderFrontRegardless()
+    }
+
+    /// Bottom center, above the Dock. Only as big as it needs to be, so it doesn't block clicks.
+    @objc private func place() {
+        guard let screen = NSScreen.main else { return }
+        let expanded = !friday.bubble.isEmpty || friday.isTyping
+        let size = expanded ? NSSize(width: 440, height: 420) : NSSize(width: 120, height: 112)
+        let area = screen.visibleFrame
+        panel.setFrame(
+            NSRect(x: area.midX - size.width / 2, y: area.minY + 6, width: size.width, height: size.height), display: true)
+    }
+
+    private func watchLayout() {
+        withObservationTracking {
+            _ = (friday.bubble.isEmpty, friday.isTyping)
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.place()
+                if self.friday.isTyping { self.panel.makeKey() }
+                self.watchLayout()
+            }
+        }
+    }
+
+    // MARK: - Menu
+
+    private func makeMenu() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Friday")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.addItem(withTitle: "Hold Right Option to talk", action: nil, keyEquivalent: "")
+        menu.addItem(.separator())
+        add("Type to Friday…", #selector(type), to: menu)
+        add("Forget This Conversation", #selector(forget), to: menu)
+        menu.addItem(.separator())
+        add("Speak Replies Aloud", #selector(toggleSpeech), to: menu).state = friday.speaksAloud ? .on : .off
+        let voices = NSMenu()
+        for voice in FridayVoice.allCases {
+            let item = add(voice.title, #selector(pickVoice), to: voices)
+            item.representedObject = voice.rawValue
+            item.state = friday.voice == voice ? .on : .off
+        }
+        let voiceItem = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
+        voiceItem.submenu = voices
+        menu.addItem(voiceItem)
+        add("Your Name…", #selector(changeName), to: menu)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Friday", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+    }
+
+    @discardableResult
+    private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return item
+    }
+
+    @objc private func type() { friday.beginTyping() }
+    @objc private func forget() { friday.forgetConversation() }
+    @objc private func toggleSpeech() { friday.speaksAloud.toggle() }
+
+    @objc private func pickVoice(_ item: NSMenuItem) {
+        if let voice = (item.representedObject as? String).flatMap(FridayVoice.init), voice != friday.voice {
+            friday.voice = voice
+        }
+    }
+
+    @objc private func changeName() {
+        let alert = NSAlert()
+        alert.messageText = "What's your first name?"
+        alert.informativeText = "Friday mixes it in with Sir and Boss. Leave it empty to use only those."
+        let field = NSTextField(string: friday.firstName)
+        field.frame = NSRect(x: 0, y: 0, width: 220, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn { friday.firstName = field.stringValue }
+    }
+}
