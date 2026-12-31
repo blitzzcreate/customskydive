@@ -26,7 +26,7 @@ After an update, macOS may stop recognizing Friday under Accessibility. If Right
 
 | Do this | What happens |
 |---|---|
-| Say "Okay Friday", with your request in the same breath if you like | Friday answers or does it |
+| Say "Okay Friday" or "Hey Friday", with your request in the same breath if you like | Friday answers or does it |
 | Hold Right Option, talk, let go | The same, without the wake phrase |
 | Keep talking after an answer | Friday is still listening, for up to a minute of quiet |
 | Say "Okay Friday, that's good" | Stops it. Over laptop speakers this can take a second try |
@@ -42,7 +42,7 @@ Things to try:
 - "Show me how to add a filter in Numbers." Friday circles where to click and waits for you. Tap Right Command to skip ahead.
 - "Remember that I prefer window seats."
 
-The menu bar icon has typing, voices, muting, the wake phrase, learning your voice, Open at Login, and Friday's Files, where you can read and edit everything it remembers.
+The menu bar icon, or a right-click on the orb, has typing, voices, muting, the wake phrase, learning your voice, Open at Login, and Friday's Files, where you can read and edit everything it remembers.
 
 Orb colors: blue is listening, purple is thinking, gold is talking, red is waiting for your permission, and orange means something went wrong.
 

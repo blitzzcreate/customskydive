@@ -31,11 +31,24 @@ final class OrbPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Right-clicking the orb opens the full menu, because the menu bar icon can be hidden in full screen or
+/// behind the notch.
+final class OrbHost: NSHostingView<RootView> {
+    var orbMenu: NSMenu?
+
+    override func rightMouseDown(with event: NSEvent) {
+        let point = event.locationInWindow
+        guard let orbMenu, point.y < 112, abs(point.x - bounds.midX) < 56 else { return super.rightMouseDown(with: event) }
+        NSMenu.popUpContextMenu(orbMenu, with: event, for: self)
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let friday = FridayController()
     private var panel: OrbPanel!
     private var statusItem: NSStatusItem!
+    private let menu = NSMenu()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         closeOtherCopies()
@@ -87,7 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let host = NSHostingView(rootView: RootView(friday: friday))
+        let host = OrbHost(rootView: RootView(friday: friday))
+        host.orbMenu = menu
         host.sizingOptions = []
         panel.contentView = host
         place()
@@ -122,7 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func makeMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Friday")
-        let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
     }
@@ -144,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let voiceItem = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
         voiceItem.submenu = voices
         menu.addItem(voiceItem)
-        add("Listen for “Okay Friday”", #selector(toggleWake), to: menu).state = friday.wake.isEnabled ? .on : .off
+        add("Listen for “Okay Friday” or “Hey Friday”", #selector(toggleWake), to: menu).state = friday.wake.isEnabled ? .on : .off
         if friday.wake.isEnabled { menu.addItem(withTitle: friday.wake.status.title, action: nil, keyEquivalent: "") }
         add(friday.voiceLock.isEnrolled ? "Learn My Voice Again…" : "Only Answer to My Voice…", #selector(learnVoice), to: menu)
         if friday.voiceLock.isEnrolled { add("Forget My Voice", #selector(forgetVoice), to: menu) }

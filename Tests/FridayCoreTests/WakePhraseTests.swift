@@ -4,6 +4,14 @@ import Testing
 @testable import FridayCore
 
 @Suite struct WakePhraseTests {
+    @Test func heyWorksToo() {
+        #expect(WakePhrase.match("Hey Friday.") == .wake(rest: ""))
+        #expect(WakePhrase.match("Hey, Friday, what's the weather?") == .wake(rest: "what's the weather?"))
+        #expect(WakePhrase.match("Hey Friday, that's good.") == .stop)
+        #expect(WakePhrase.match("Hey, Friday works for me") == .none)
+        #expect(WakePhrase.match("Hey, are you free Friday?") == .none)
+    }
+
     @Test(arguments: [
         "Okay Friday", "OK Friday", "okay, Friday.", "O.K. Fri day", "okay fry day", "Ok. Friday!", "Um, okay Friday", "Okay, okay Friday",
         "Oh, okay Friday, please", "O K Friday", "okey friday",

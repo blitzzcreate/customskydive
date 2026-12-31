@@ -10,7 +10,7 @@ public enum WakeMatch: Equatable, Sendable {
     case stop
 }
 
-/// Finds "Okay Friday" in what the recognizer wrote, allowing for how it mishears.
+/// Finds "Okay Friday" or "Hey Friday" in what the recognizer wrote, allowing for how it mishears.
 ///
 /// "Okay Friday" is also an ordinary answer to "which day?". The first words after it decide. Openings
 /// that no request starts with ("works for me", "sounds good") never count. Openings that could go either
@@ -143,7 +143,8 @@ public enum WakePhrase {
             rest.count <= 6 && rest.allSatisfy { goodNightEndings.contains($0) || echo.contains($0) }
         }
         if words.starts(with: ["goodnight", "friday"]) { return isGoodNight(words[2...]) ? .goodNight : .none }
-        guard words.starts(with: ["okay", "friday"]) else { return .none }
+        // "Hey Friday" works just as well, because people say it out of habit.
+        guard let first = words.first, ["okay", "hey", "hay"].contains(first), words.dropFirst().first == "friday" else { return .none }
 
         let rest = tokens.dropFirst(2)
         let next = Array(words.dropFirst(2))
