@@ -29,7 +29,8 @@ public enum ClaudeSetup {
         environment.filter { !["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains($0.key) }
     }
 
-    static func run(
+    /// Runs a program and waits for it, up to a limit in seconds.
+    public static func run(
         _ executable: URL, _ arguments: [String], environment: [String: String], limit: Double
     ) async -> (succeeded: Bool, output: String) {
         await withCheckedContinuation { continuation in

@@ -20,7 +20,7 @@ Others come up the first time they're needed, such as Calendar, Contacts, contro
 
 The first launch downloads the voice, so give it a few minutes. To update, download Friday again and replace the old one.
 
-After an update, macOS may stop recognizing Friday under Accessibility. If Right Option stops working, remove Friday from that list with the minus button, then open Friday again.
+After an update, macOS treats Friday as a new app, so it asks for permission to control apps again. Friday shows a **Set Up Permission** button that clears the old switch and takes you to the right page. The list is called Accessibility, Device Control and Data Access, or System & App Protection Override, depending on your version of macOS.
 
 ## Using it
 

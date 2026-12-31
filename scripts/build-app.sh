@@ -14,6 +14,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$products/Friday" "$app/Contents/MacOS/"
 cp scripts/Info.plist "$app/Contents/Info.plist"
+cp scripts/AppIcon.icns "$app/Contents/Resources/"
 find "$products" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$app/Contents/Resources/" \;
 
 # A real certificate lets macOS remember Friday's permissions after a rebuild.

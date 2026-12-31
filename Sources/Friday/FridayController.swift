@@ -58,6 +58,7 @@ final class FridayController {
     @ObservationIgnored private let tools = ToolServer(approver: ControllerApprover())
     @ObservationIgnored private let overlay = TeachOverlay()
     @ObservationIgnored private var approvalAnswered: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored private var buttonAction: (() async -> Void)?
     @ObservationIgnored private var buttonPressed: CheckedContinuation<Void, Never>?
 
     private static let shortestHold = Duration.seconds(0.25)
@@ -177,6 +178,10 @@ final class FridayController {
 
     func pressButton() {
         buttonTitle = nil
+        if let action = buttonAction {
+            buttonAction = nil
+            Task { await action() }
+        }
         buttonPressed?.resume()
         buttonPressed = nil
     }
@@ -201,9 +206,19 @@ final class FridayController {
     }
 
     private func waitForHotkeyPermission() async {
-        if !Hotkeys.isAllowed(askUser: true) {
-            show("To use Right Option, turn on Friday in System Settings > Privacy & Security > Accessibility. Until then, click the orb to talk.")
+        if !Hotkeys.isAllowed(askUser: false) {
+            show("I need permission to control apps and use Right Option. If my switch is already on, it's for an older copy of me. Click below, then turn me on under \(MacPermissions.Kind.accessibility.title).")
+            buttonTitle = "Set Up Permission"
+            buttonAction = { [weak self] in
+                await MacPermissions.Kind.accessibility.forgetOldCopy()
+                _ = Hotkeys.isAllowed(askUser: true)
+                MacPermissions.Kind.accessibility.openSettings()
+                self?.show("Turn on Friday in the list, and I'll notice by myself.")
+            }
             while !Hotkeys.isAllowed(askUser: false) { try? await Task.sleep(for: .seconds(1)) }
+            buttonTitle = nil
+            buttonAction = nil
+            show("Thank you. I can control apps now.", hideAfter: 5)
         }
         hotkeys.start()
     }

@@ -27,7 +27,9 @@ public enum MacRisk {
     }
 
     private static let privacyPanes: Set = [
-        "privacy security", "privacy and security", "accessibility", "screen system audio recording", "screen and system audio recording", "screen recording",
+        "privacy security", "privacy and security", "accessibility",
+        // What macOS 27 and 27.3 call the list of apps that can control the Mac.
+        "device control and data access", "system app protection override", "system and app protection override", "screen system audio recording", "screen and system audio recording", "screen recording",
         "full disk access", "automation", "input monitoring", "files folders", "files and folders", "microphone", "camera", "app management",
         "developer tools", "speech recognition", "location services", "contacts", "calendars", "reminders", "photos", "bluetooth access", "remote desktop",
         "system audio recording only", "passkeys access for web browsers", "local network", "media apple music", "lockdown mode", "filevault",

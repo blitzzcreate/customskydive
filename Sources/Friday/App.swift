@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Bottom center, above the Dock. Only as big as it needs to be, so it doesn't block clicks.
     @objc private func place() {
         guard let screen = NSScreen.main else { return }
-        let expanded = !friday.bubble.isEmpty || friday.isTyping
+        let expanded = !friday.bubble.isEmpty || friday.isTyping || friday.buttonTitle != nil || friday.approval != nil
         let size = expanded ? NSSize(width: 440, height: 420) : NSSize(width: 120, height: 112)
         let area = screen.visibleFrame
         panel.setFrame(
@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func watchLayout() {
         withObservationTracking {
-            _ = (friday.bubble.isEmpty, friday.isTyping)
+            _ = (friday.bubble.isEmpty, friday.isTyping, friday.buttonTitle, friday.approval)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

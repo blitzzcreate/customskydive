@@ -126,6 +126,10 @@ private func web(_ role: String, _ labels: String..., url: String = "https://exa
         #expect(settings("Screen & System Audio Recording") == .never)
         #expect(settings("Touch ID & Password") == .touchID)
         #expect(settings("Displays") == .none)
+        for name in ["Device Control and Data Access", "System & App Protection Override", "Accessibility"] {
+            #expect(settings(name) == .never)
+        }
+        #expect(MacRisk.click(target("AXMenuItem", "Enter Full Screen", app: "Microsoft Word", id: "com.microsoft.Word")) == .none)
         #expect(settings(nil) == .confirm)
         #expect(level(MacRisk.click(target("AXButton", "Allow", id: "com.other", dialog: "\"Thing\" would like to access files in your Documents folder."))) == .never)
         #expect(MacRisk.unsafeReason(for: target("AXButton", "OK")) == nil)
@@ -299,5 +303,14 @@ private func web(_ role: String, _ labels: String..., url: String = "https://exa
         #expect(MacKeys("shift+cmd+delete")!.matchesMenu(character: "\u{8}", modifiers: 1, virtualKey: nil))
         #expect(MacKeys("f5")!.matchesMenu(character: nil, modifiers: 8, virtualKey: 96))
         #expect(!MacKeys("a")!.matchesMenu(character: "", modifiers: 8, virtualKey: nil))
+    }
+}
+
+@Suite struct MacSettingsNamesTests {
+    @Test func followsApplesNames() {
+        #expect(MacSettingsNames.controlList(major: 26, minor: 4) == "Accessibility")
+        #expect(MacSettingsNames.controlList(major: 27, minor: 2) == "Device Control and Data Access")
+        #expect(MacSettingsNames.controlList(major: 27, minor: 3) == "System & App Protection Override")
+        #expect(MacSettingsNames.controlList(major: 28, minor: 0) == "System & App Protection Override")
     }
 }
