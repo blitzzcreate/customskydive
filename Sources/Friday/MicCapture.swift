@@ -11,6 +11,8 @@ final class MicCapture: @unchecked Sendable {
     private let output: AsyncStream<AnalyzerInput>.Continuation
     private let onLevel: @Sendable (Float) -> Void
     private var converter: AVAudioConverter?
+    /// What was said, kept only long enough to check whose voice it is.
+    let voice = VoiceSample()
 
     init(
         target: AVAudioFormat, output: AsyncStream<AnalyzerInput>.Continuation,
@@ -58,7 +60,9 @@ final class MicCapture: @unchecked Sendable {
             status.pointee = .haveData
             return next
         }
-        if error == nil, converted.frameLength > 0 { output.yield(AnalyzerInput(buffer: converted)) }
+        guard error == nil, converted.frameLength > 0 else { return }
+        voice.add(converted)
+        output.yield(AnalyzerInput(buffer: converted))
     }
 
     /// Loudness from 0 to 1, for the orb.

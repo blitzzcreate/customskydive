@@ -52,6 +52,8 @@ final class Speaker {
     private var lastSynthesis: Task<[Float], Error>?
     private var lastPlayback: Task<Void, Error>?
     private var cancelled = false
+    /// The sentence being heard right now, so Friday can ignore its own voice.
+    private(set) var current: String?
     private var started = false
 
     init(synthesizer: VoiceSynthesizer, player: Player, voice: FridayVoice, onStart: @escaping () -> Void) {
@@ -77,6 +79,8 @@ final class Speaker {
                 self.started = true
                 self.onStart()
             }
+            self.current = sentence
+            defer { self.current = nil }
             try await self.player.play(samples)
         }
     }

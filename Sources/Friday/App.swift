@@ -113,6 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let voiceItem = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
         voiceItem.submenu = voices
         menu.addItem(voiceItem)
+        add("Listen for “Okay Friday”", #selector(toggleWake), to: menu).state = friday.wake.isEnabled ? .on : .off
+        if friday.wake.isEnabled { menu.addItem(withTitle: friday.wake.status.title, action: nil, keyEquivalent: "") }
+        add(friday.voiceLock.isEnrolled ? "Learn My Voice Again…" : "Only Answer to My Voice…", #selector(learnVoice), to: menu)
+        if friday.voiceLock.isEnrolled { add("Forget My Voice", #selector(forgetVoice), to: menu) }
+        menu.addItem(.separator())
         add("Your Name…", #selector(changeName), to: menu)
         add("Open at Login", #selector(toggleLogin), to: menu).state = switch SMAppService.mainApp.status {
         case .enabled: .on
@@ -134,6 +139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func type() { friday.beginTyping() }
     @objc private func forget() { friday.forgetConversation() }
     @objc private func toggleSpeech() { friday.speaksAloud.toggle() }
+
+    @objc private func toggleWake() { friday.wake.isEnabled.toggle() }
+    @objc private func learnVoice() { friday.learnVoice() }
+    @objc private func forgetVoice() { friday.forgetVoice() }
 
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp

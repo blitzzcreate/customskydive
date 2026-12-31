@@ -79,6 +79,7 @@ final class ListeningSession {
     private let mic: MicCapture
     private var reader: Task<Void, Error>?
     private var stopped = false
+    var voice: VoiceSample { mic.voice }
 
     fileprivate init(transcriber: SpeechTranscriber, onLevel: @escaping @Sendable (Float) -> Void) async throws {
         let analyzer = SpeechAnalyzer(modules: [transcriber])

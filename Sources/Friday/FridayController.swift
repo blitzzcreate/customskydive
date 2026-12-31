@@ -34,7 +34,10 @@ final class FridayController {
 
     /// Goes up whenever something new starts or stops, so older work knows to give up.
     @ObservationIgnored private var turn = 0
-    @ObservationIgnored private var session: ListeningSession?
+    /// The wake phrase listens again as soon as nothing else has the microphone.
+    @ObservationIgnored private var session: ListeningSession? { didSet { if session == nil { wake.resume() } } }
+    @ObservationIgnored let voiceLock = VoiceLock()
+    @ObservationIgnored lazy var wake = WakeListener(lock: voiceLock)
     @ObservationIgnored private var speaker: Speaker?
     @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hideBubble: Task<Void, Never>?
@@ -74,18 +77,31 @@ final class FridayController {
         var problems: [String] = []
         if let problem = await connectClaude() { problems.append(problem) }
         show("Getting ready. The first time takes a few minutes while my voice downloads.")
-        do { try await listener.prepare() } catch { problems.append(error.localizedDescription) }
+        do {
+            try await listener.prepare()
+            wake.isBusy = { [weak self] in self?.state.isBusy ?? false }
+            wake.spokenText = { [weak self] in self?.speaker?.current }
+            wake.onEvent = { [weak self] in self?.heard($0) }
+        } catch { problems.append(error.localizedDescription) }
         if let problem = await loadVoice(announce: false) { problems.append(problem) }
 
         if problems.isEmpty {
             state = .idle
+            wake.start()
             await waitForHotkeyPermission()
-            show("Ready. Hold Right Option and talk.", hideAfter: 6)
+            if state == .idle { show(readyMessage(), hideAfter: 12) }
         } else {
             state = .error
             show(problems.joined(separator: "\n\n"))
             await waitForHotkeyPermission()
         }
+    }
+
+    private func readyMessage() -> String {
+        let defaults = UserDefaults.standard
+        guard wake.isEnabled, !defaults.bool(forKey: "explainedWake") else { return "Ready. Hold Right Option and talk." }
+        defaults.set(true, forKey: "explainedWake")
+        return "Ready. Hold Right Option, or just say \"Okay Friday\". To hear that, I keep the microphone on, but the audio never leaves this Mac. You can turn it off, or teach me your voice, from my menu bar icon."
     }
 
     /// Finds Claude Code, offering to install it and sign in if needed.
@@ -193,6 +209,7 @@ final class FridayController {
     }
 
     func orbClicked() {
+        wake.cancelTurn()
         if state.isBusy {
             stopEverything(chime: true)
         } else if state != .loading {
@@ -201,6 +218,7 @@ final class FridayController {
     }
 
     func escape() {
+        wake.cancelTurn()
         if isTyping { closeTyping() }
         if state.isBusy { stopEverything(chime: true) }
     }
@@ -257,6 +275,59 @@ final class FridayController {
         }
     }
 
+    // MARK: - Wake phrase
+
+    private func heard(_ event: WakeEvent) {
+        switch event {
+        case .waking:
+            // While Friday works, wait to hear what's wanted before dropping the task.
+            if state != .thinking, state != .needsApproval {
+                stopEverything()
+                state = .listening
+                show("")
+            }
+            player.chime(.wake)
+        case .hearing(let text): if state == .listening { show(text, isUser: true) }
+        case .wake(let rest):
+            stopEverything()
+            guard !rest.isEmpty else { return beginListening(handsFree: true, chime: false) }
+            turn += 1
+            let current = turn
+            show(rest, isUser: true)
+            Task { await answer(rest, aloud: speaksAloud, turn: current) }
+        case .goodNight: stopEverything(chime: true)
+        case .stop: stopEverything(chime: true)
+        case .ignored:
+            if state == .listening {
+                stopEverything()
+                show("")
+            }
+        }
+    }
+
+    func learnVoice() {
+        guard state != .loading else { return }
+        stopEverything()
+        state = .listening
+        turn += 1
+        let current = turn
+        Task {
+            do {
+                try await wake.learnVoice { show($0) }
+                guard current == turn else { return }
+                state = .idle
+                show("Got it. When you're hands-free, I'll only answer to you.", hideAfter: 6)
+            } catch { if current == turn { fail(error.localizedDescription) } }
+        }
+    }
+
+    func forgetVoice() {
+        do {
+            try voiceLock.delete()
+            show("I've forgotten your voice, so I'll answer anyone.", hideAfter: 6)
+        } catch { show("I couldn't delete your voiceprint. \(error.localizedDescription)", hideAfter: 10) }
+    }
+
     // MARK: - Listening
 
     private func beginListening(handsFree: Bool, chime: Bool = true) {
@@ -264,6 +335,7 @@ final class FridayController {
             show("One moment, I'm still getting ready.")
             return
         }
+        wake.pause()
         turn += 1
         let current = turn
         state = .listening
@@ -292,7 +364,7 @@ final class FridayController {
             if handsFree {
                 let now = ContinuousClock.now
                 if !session.transcript.isEmpty, now - session.lastChange > Self.pauseThatEndsATurn {
-                    return await finishListening(turn: current)
+                    return await finishListening(handsFree: true, turn: current)
                 }
                 if session.transcript.isEmpty, now - started > Self.quietThatEndsAChat { return stopEverything(chime: true) }
             }
@@ -300,7 +372,7 @@ final class FridayController {
         }
     }
 
-    private func finishListening(turn current: Int) async {
+    private func finishListening(handsFree: Bool = false, turn current: Int) async {
         // The mic may still be starting if the key was released quickly.
         for _ in 0..<40 where session == nil && current == turn { try? await Task.sleep(for: .milliseconds(50)) }
         guard current == turn, let session else { return }
@@ -308,8 +380,13 @@ final class FridayController {
         level = 0
         let text = await session.finish()
         guard current == turn else { return }
+        // Holding the key takes hands on the Mac, so only hands-free talk is checked.
+        let isUser = handsFree ? await voiceLock.matches(session.voice.samples) : true
+        guard current == turn else { return }
         self.session = nil
-        if text.isEmpty {
+        if !isUser {
+            beginListening(handsFree: true, chime: false)
+        } else if text.isEmpty {
             state = .idle
             show("I didn't catch that.", hideAfter: 3)
         } else if Phrase.isDismissal(text) {
@@ -500,11 +577,16 @@ final class FridayController {
 
     /// Returns what was said, or nil after a while of silence.
     private func listenForAnswer(_ question: ApprovalQuestion, turn current: Int) async -> String? {
+        wake.pause()
         guard let session = try? await listener.listen(onLevel: { [weak self] level in
             Task { @MainActor in self?.receive(level: level, from: .needsApproval) }
-        }) else { return nil }
+        }) else {
+            wake.resume()
+            return nil
+        }
         guard isWaiting(question, current) else {
             session.cancel()
+            if self.session == nil { wake.resume() }
             return nil
         }
         self.session = session
@@ -518,7 +600,9 @@ final class FridayController {
         guard isWaiting(question, current) else { return nil }
         self.session = nil
         let text = await session.finish()
-        return text.isEmpty ? nil : text
+        guard !text.isEmpty else { return nil }
+        // Someone else's yes doesn't count.
+        return await voiceLock.matches(session.voice.samples) ? text : ""
     }
 
     // MARK: - Display

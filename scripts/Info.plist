@@ -11,7 +11,7 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>Friday listens only while the orb is blue. Your speech is turned into text on this Mac.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Friday listens for “Okay Friday” and for what you ask it. Audio stays on this Mac.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Friday turns your speech into text on this Mac.</string>
 </dict>
 </plist>
