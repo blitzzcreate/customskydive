@@ -32,7 +32,7 @@ After an update, macOS may stop recognizing Friday under Accessibility. If Right
 | Press Escape or click the orb | Stops whatever Friday is doing |
 | Click the orb when it's idle | Starts listening without the keyboard |
 
-The menu bar icon has typing, voices, muting and your name.
+The menu bar icon has typing, voices, muting, your name and Open at Login. Friday needs to be running to hear you, but it has no window to keep open.
 
 Orb colors: blue is listening, purple is thinking, gold is talking, and red-orange means something went wrong.
 

@@ -1,5 +1,6 @@
 import AppKit
 import FridayCore
+import ServiceManagement
 import SwiftUI
 
 @main
@@ -109,6 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         voiceItem.submenu = voices
         menu.addItem(voiceItem)
         add("Your Name…", #selector(changeName), to: menu)
+        add("Open at Login", #selector(toggleLogin), to: menu).state = switch SMAppService.mainApp.status {
+        case .enabled: .on
+        case .requiresApproval: .mixed
+        default: .off
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Friday", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
@@ -124,6 +130,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func type() { friday.beginTyping() }
     @objc private func forget() { friday.forgetConversation() }
     @objc private func toggleSpeech() { friday.speaksAloud.toggle() }
+
+    @objc private func toggleLogin() {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled: try service.unregister()
+            // Turned off in System Settings, so only the user can turn it back on there.
+            case .requiresApproval: SMAppService.openSystemSettingsLoginItems()
+            default: try service.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Friday couldn't change that setting."
+            alert.informativeText = "You can add Friday yourself in System Settings > General > Login Items.\n\n\(error.localizedDescription)"
+            NSApp.activate()
+            alert.runModal()
+        }
+    }
 
     @objc private func pickVoice(_ item: NSMenuItem) {
         if let voice = (item.representedObject as? String).flatMap(FridayVoice.init), voice != friday.voice {
