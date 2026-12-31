@@ -24,8 +24,14 @@ jobs:
         run: |
           mkdir -p out
           swift build --product Friday --scratch-path .build-intel 2>&1 | grep -E 'error:|complete' | head -20
-          .build-intel/debug/Friday --self-test "$PWD/out" 2>&1 | tail -40
-      - uses: actions/upload-artifact@v4
+          .build-intel/debug/Friday --self-test "$PWD/out" 2>&1 | tail -40; echo "exit code ${PIPESTATUS[0]}"
+          .build-intel/debug/Friday > out/app.log 2>&1 &
+          sleep 8; screencapture -x out/screen.png; kill $! || echo "Friday had already quit"
+          sleep 5; cat ~/Library/Logs/DiagnosticReports/Friday*.ips 2>/dev/null | head -c 9000 || true
+          for name in orb screen; do
+            sips -s format jpeg -s formatOptions 60 -Z 1100 out/$name.png --out $name.jpg >/dev/null && echo "IMAGE $name $(base64 -i $name.jpg | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: self-test-intel
@@ -51,7 +57,7 @@ jobs:
       - name: Show errors
         if: failure()
         run: grep -hE 'error:' test.log build.log 2>/dev/null | sort -u | head -9 | while read -r line; do echo "::error::$line"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: self-test
