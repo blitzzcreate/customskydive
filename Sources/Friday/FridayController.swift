@@ -40,6 +40,7 @@ final class FridayController {
     @ObservationIgnored private var hideBubble: Task<Void, Never>?
     @ObservationIgnored private var pendingWarning: String?
     @ObservationIgnored private let tools = ToolServer(approver: ControllerApprover())
+    @ObservationIgnored private let overlay = TeachOverlay()
     @ObservationIgnored private var approvalAnswered: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var buttonPressed: CheckedContinuation<Void, Never>?
 
@@ -238,6 +239,7 @@ final class FridayController {
     private func stopEverything(chime: Bool = false) {
         turn += 1
         answerApproval(false)
+        overlay.clear()
         let tools = tools
         Task { await tools.cancelAll() }
         pressedAt = nil
@@ -347,6 +349,8 @@ final class FridayController {
                 switch event {
                 case .text(let piece): add(chunker.feed(piece))
                 case .usingTool(let name):
+                    // Say what's already written before the tool starts, or "Click here" would come too late.
+                    add(chunker.flush())
                     if name == "WebSearch", !hasSpoken {
                         hasSpoken = true
                         show("Looking that up…")
@@ -441,6 +445,7 @@ final class FridayController {
         let previous = (bubble, bubbleIsUser)
         state = .needsApproval
         approval = question
+        overlay.isAskingPermission = true
         show(question.text)
 
         // Clicking works at any point, even while the question is being read out.
@@ -455,6 +460,7 @@ final class FridayController {
         session?.cancel()
         session = nil
         approval = nil
+        overlay.isAskingPermission = false
         level = 0
         if approved, question.needsTouchID { approved = await TouchID.confirm(question.text) }
         guard current == turn else { return false }

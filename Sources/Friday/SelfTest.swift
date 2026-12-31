@@ -21,6 +21,11 @@ enum SelfTest {
             report("orb", "drawn in every color")
         } catch { report("orb", "\(error)", ok: false) }
 
+        do {
+            try TeachPreview.draw(to: folder.appending(path: "teach.png"))
+            report("teaching marks", "drawn")
+        } catch { report("teaching marks", "\(error)", ok: false) }
+
         let line = "Good evening, Sir. The weather in London is dreadful, as is tradition."
         for voice in [FridayVoice.fable, .george] {
             do {

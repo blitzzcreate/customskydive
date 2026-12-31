@@ -76,7 +76,7 @@ jobs:
           .build-intel/debug/Friday > out/app.log 2>&1 &
           sleep 8; screencapture -x out/screen.png; kill $! || echo "Friday had already quit"
           sleep 5; cat ~/Library/Logs/DiagnosticReports/Friday*.ips 2>/dev/null | head -c 9000 || true
-          for name in orb screen; do
+          for name in orb screen teach; do
             sips -s format jpeg -s formatOptions 60 -Z 1100 out/$name.png --out $name.jpg >/dev/null && echo "IMAGE $name $(base64 -i $name.jpg | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v6
