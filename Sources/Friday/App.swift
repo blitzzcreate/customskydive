@@ -11,6 +11,10 @@ enum Main {
     static func main() {
         // Writing to a Claude process that just quit shouldn't take Friday down too.
         signal(SIGPIPE, SIG_IGN)
+        // Claude starts this second copy to reach the running app.
+        if let index = CommandLine.arguments.firstIndex(of: "--bridge"), index + 1 < CommandLine.arguments.count {
+            ToolBridge.run(path: CommandLine.arguments[index + 1])
+        }
         let app = NSApplication.shared
         if CommandLine.arguments.contains("--self-test") {
             Task { await SelfTest.run() }

@@ -106,13 +106,15 @@ struct BubbleView: View {
 
 /// Has its own colors because standard buttons fade out in a window that isn't in front, and Friday's never is.
 struct SetupButtonStyle: ButtonStyle {
+    var color = Color(red: 0.05, green: 0.45, blue: 1)
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(Color(red: 0.05, green: 0.45, blue: 1).opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .background(color.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
             .contentShape(Capsule())
     }
 }
@@ -129,6 +131,9 @@ struct RootView: View {
                 Button(title) { friday.pressButton() }
                     .buttonStyle(SetupButtonStyle())
                     .padding(.top, 10)
+            }
+            if let question = friday.approval {
+                ApprovalButtons(question: question) { friday.answerApproval($0) }
             }
             if friday.isTyping {
                 TextField("Ask Friday", text: $friday.draft)

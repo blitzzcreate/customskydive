@@ -12,6 +12,8 @@ final class FridayController {
     private(set) var isTyping = false
     /// A setup button under the bubble, such as "Sign In to Claude".
     private(set) var buttonTitle: String?
+    /// Something risky that's waiting for a yes or no.
+    private(set) var approval: ApprovalQuestion?
     var draft = ""
 
     var voice: FridayVoice {
@@ -37,6 +39,8 @@ final class FridayController {
     @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hideBubble: Task<Void, Never>?
     @ObservationIgnored private var pendingWarning: String?
+    @ObservationIgnored private let tools = ToolServer(approver: ControllerApprover())
+    @ObservationIgnored private var approvalAnswered: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var buttonPressed: CheckedContinuation<Void, Never>?
 
     private static let shortestHold = Duration.seconds(0.25)
@@ -49,6 +53,7 @@ final class FridayController {
         speaksAloud = !defaults.bool(forKey: "muted")
         firstName = defaults.string(forKey: "firstName")
             ?? NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
+        ControllerApprover.controller = self
         player = Player { [weak self] level in Task { @MainActor in self?.receive(level: level, from: .speaking) } }
         hotkeys.onPress = { [weak self] in self?.keyPressed() }
         hotkeys.onRelease = { [weak self] in self?.keyReleased() }
@@ -102,10 +107,25 @@ final class FridayController {
             trouble = "I'm still not signed in. Let's try again.\n\n"
         }
         let workspace = URL.applicationSupportDirectory.appending(path: "Friday/workspace")
-        let brain = ClaudeBrain(executable: found.executable, environment: found.environment, workspace: workspace)
+        let brain = ClaudeBrain(
+            executable: found.executable, environment: found.environment, workspace: workspace,
+            toolConfiguration: startBridge(), approver: ControllerApprover())
         self.brain = brain
         do { try await brain.start() } catch { return error.localizedDescription }
         return nil
+    }
+
+    /// Lets Claude reach Friday's tools. If it fails, Friday can still talk.
+    private func startBridge() -> String? {
+        let folder = URL.applicationSupportDirectory.appending(path: "Friday")
+        let path = folder.appending(path: "bridge.sock").path(percentEncoded: false)
+        let token = UUID().uuidString
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try ToolBridge.listen(path: path, token: token, server: tools)
+        } catch { return nil }
+        guard let executable = Bundle.main.executablePath else { return nil }
+        return ToolBridge.configuration(executable: executable, path: path, token: token)
     }
 
     private static func findClaude() async -> (executable: URL, environment: [String: String])? {
@@ -217,6 +237,9 @@ final class FridayController {
 
     private func stopEverything(chime: Bool = false) {
         turn += 1
+        answerApproval(false)
+        let tools = tools
+        Task { await tools.cancelAll() }
         pressedAt = nil
         session?.cancel()
         session = nil
@@ -303,7 +326,7 @@ final class FridayController {
         var generator = SystemRandomNumberGenerator()
         let message = Persona.message(text, honorific: Persona.honorific(firstName: firstName, using: &generator))
         let speaker = Speaker(synthesizer: synthesizer, player: player, voice: voice) { [weak self] in
-            if self?.turn == current { self?.state = .speaking }
+            if self?.turn == current, self?.approval == nil { self?.state = .speaking }
         }
         if aloud { self.speaker = speaker }
         var chunker = SentenceChunker()
@@ -370,7 +393,7 @@ final class FridayController {
 
     private func speak(_ text: String, turn current: Int) async {
         let speaker = Speaker(synthesizer: synthesizer, player: player, voice: voice) { [weak self] in
-            if self?.turn == current { self?.state = .speaking }
+            if self?.turn == current, self?.approval == nil { self?.state = .speaking }
         }
         self.speaker = speaker
         show(text)
@@ -401,6 +424,95 @@ final class FridayController {
         state = .error
         player.chime(.error)
         show(message, hideAfter: 15)
+    }
+
+    // MARK: - Approvals
+
+    /// Asks out loud and on screen. For small risks a spoken yes is enough; bigger ones need Touch ID.
+    func ask(_ risk: Risk) async -> Bool {
+        let question: ApprovalQuestion
+        switch risk {
+        case .confirm(let text): question = ApprovalQuestion(text: text, needsTouchID: false)
+        case .touchID(let text): question = ApprovalQuestion(text: text, needsTouchID: true)
+        case .none: return true
+        case .never: return false
+        }
+        let current = turn
+        let previous = (bubble, bubbleIsUser)
+        state = .needsApproval
+        approval = question
+        show(question.text)
+
+        // Clicking works at any point, even while the question is being read out.
+        let voice = Task { await askAloud(question, turn: current) }
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(90))
+            answerApproval(false)
+        }
+        var approved = await withCheckedContinuation { approvalAnswered = $0 }
+        voice.cancel()
+        timeout.cancel()
+        session?.cancel()
+        session = nil
+        approval = nil
+        level = 0
+        if approved, question.needsTouchID { approved = await TouchID.confirm(question.text) }
+        guard current == turn else { return false }
+        state = .thinking
+        show(previous.0, isUser: previous.1)
+        return approved
+    }
+
+    func answerApproval(_ answer: Bool) {
+        approvalAnswered?.resume(returning: answer)
+        approvalAnswered = nil
+    }
+
+    private func askAloud(_ question: ApprovalQuestion, turn current: Int) async {
+        guard let speaker else { return }
+        speaker.say(question.needsTouchID ? question.text + " I'll need your fingerprint." : question.text)
+        try? await speaker.finish()
+        // Touch ID questions are answered by touching the sensor, so go straight to it.
+        if question.needsTouchID { return isWaiting(question, current) ? answerApproval(true) : () }
+        for attempt in 0..<2 {
+            guard isWaiting(question, current), let answer = await listenForAnswer(question, turn: current) else { return }
+            if let decision = Answer.parse(answer) { return isWaiting(question, current) ? answerApproval(decision) : () }
+            guard isWaiting(question, current) else { return }
+            if attempt == 0 {
+                show(question.text)
+                speaker.say("Is that a yes or a no?")
+                try? await speaker.finish()
+            }
+        }
+        // Two unclear answers. The buttons stay up until it times out.
+        if isWaiting(question, current) { show(question.text) }
+    }
+
+    private func isWaiting(_ question: ApprovalQuestion, _ current: Int) -> Bool {
+        current == turn && approval == question && !Task.isCancelled
+    }
+
+    /// Returns what was said, or nil after a while of silence.
+    private func listenForAnswer(_ question: ApprovalQuestion, turn current: Int) async -> String? {
+        guard let session = try? await listener.listen(onLevel: { [weak self] level in
+            Task { @MainActor in self?.receive(level: level, from: .needsApproval) }
+        }) else { return nil }
+        guard isWaiting(question, current) else {
+            session.cancel()
+            return nil
+        }
+        self.session = session
+        let started = ContinuousClock.now
+        while isWaiting(question, current) {
+            let now = ContinuousClock.now
+            if !session.transcript.isEmpty, now - session.lastChange > .seconds(1) { break }
+            if session.transcript.isEmpty, now - started > .seconds(20) { break }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        guard isWaiting(question, current) else { return nil }
+        self.session = nil
+        let text = await session.finish()
+        return text.isEmpty ? nil : text
     }
 
     // MARK: - Display
