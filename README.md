@@ -4,26 +4,24 @@ A voice assistant for your Mac. Hold a key, ask something, and a calm British bu
 
 This is stage 1: talking. Friday can't control your Mac yet.
 
-## What you need
-
-- A Mac with an Apple chip and macOS 26 or later
-- [Xcode](https://apps.apple.com/app/xcode/id497799835) 26 or later, opened once so it finishes installing
-- [Claude Code](https://code.claude.com/docs/en/setup), signed in with your Claude plan. Run `claude` in Terminal to check.
-
 ## Install
 
+You need a Mac with an Apple chip and macOS 26 or later. Paste this into Terminal:
+
 ```bash
-./scripts/build-app.sh --install
+curl -fsSL https://raw.githubusercontent.com/blitzzcreate/customskydive/claude/intelligent-meitner-trdog2/install.sh | bash
 ```
 
-This builds Friday, puts it in Applications and opens it. The first launch downloads the voice, so give it a few minutes.
+It puts Friday in your Applications folder and opens it. Friday thinks with [Claude Code](https://code.claude.com/docs/en/setup), using your Claude plan. If that isn't installed or signed in, the installer tells you what to paste next.
+
+The first launch downloads the voice, so give it a few minutes. To update Friday, run the same line again.
 
 macOS will ask for two permissions:
 
 - **Microphone**, so Friday can hear you.
 - **Accessibility**, so holding Right Option works in every app. You can click the orb to talk without it.
 
-If Accessibility keeps asking after you rebuild, add your Apple Account in Xcode under Settings > Accounts and create an Apple Development certificate. It's free.
+After an update, macOS may stop recognizing Friday under Accessibility. If Right Option stops working, remove Friday from that list with the minus button, then open Friday again.
 
 ## Using it
 
@@ -56,6 +54,14 @@ Running it on your own Claude plan is meant for personal use. If you share the a
 ```bash
 swift test
 ```
+
+To build and install your own changes, you need Xcode 26 or later:
+
+```bash
+./scripts/build-app.sh --install
+```
+
+If you have a free Apple Development certificate in Xcode, macOS keeps Friday's permissions between builds.
 
 To check the voice, speech recognition and orb without talking:
 

@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product Friday
-products="$(swift build -c release --show-bin-path)"
+# Always for Apple chips, even when built on an Intel Mac.
+options=(-c release --product Friday --triple arm64-apple-macosx26.0)
+swift build "${options[@]}"
+products="$(swift build "${options[@]}" --show-bin-path)"
 
 app=build/Friday.app
 rm -rf "$app"
