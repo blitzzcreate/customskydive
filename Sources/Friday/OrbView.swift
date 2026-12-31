@@ -150,6 +150,8 @@ struct RootView: View {
             OrbView(state: friday.state, level: friday.level)
                 .contentShape(Circle())
                 .onTapGesture { friday.orbClicked() }
+                // The menu bar icon can be hidden in full screen or behind the notch.
+                .contextMenu { Button("Quit Friday") { NSApp.terminate(nil) } }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

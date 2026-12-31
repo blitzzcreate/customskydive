@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        closeOtherCopies()
         makePanel()
         makeMenu()
         NotificationCenter.default.addObserver(
@@ -47,12 +48,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Otherwise quitting mid-sentence would leave the music turned down.
+        // Otherwise quitting mid-sentence would leave the music turned down. But a music app that isn't
+        // answering, or is waiting on a permission prompt, mustn't keep Friday open.
         Task {
             await MusicDucker.shared.finish()
-            sender.reply(toApplicationShouldTerminate: true)
+            quit()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            quit()
         }
         return .terminateLater
+    }
+
+    private var hasQuit = false
+    private func quit() {
+        guard !hasQuit else { return }
+        hasQuit = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    /// After an update the old copy may still be running, and two orbs would both answer.
+    private func closeOtherCopies() {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        for other in NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        where other.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            other.forceTerminate()
+        }
     }
 
     private func makePanel() {
