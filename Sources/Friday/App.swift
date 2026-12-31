@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if friday.voiceLock.isEnrolled { add("Forget My Voice", #selector(forgetVoice), to: menu) }
         menu.addItem(.separator())
         add("Your Name…", #selector(changeName), to: menu)
+        add("Friday’s Files…", #selector(showFiles), to: menu)
         add("Open at Login", #selector(toggleLogin), to: menu).state = switch SMAppService.mainApp.status {
         case .enabled: .on
         case .requiresApproval: .mixed
@@ -149,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func forget() { friday.forgetConversation() }
     @objc private func toggleSpeech() { friday.speaksAloud.toggle() }
 
+    @objc private func showFiles() { friday.services.showFiles() }
     @objc private func toggleWake() { friday.wake.isEnabled.toggle() }
     @objc private func learnVoice() { friday.learnVoice() }
     @objc private func forgetVoice() { friday.forgetVoice() }

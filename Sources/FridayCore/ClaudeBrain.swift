@@ -129,6 +129,8 @@ public actor ClaudeBrain {
                     }
                 }
             }
+            // The reason for a crash arrives separately and can be a moment behind.
+            try? await Task.sleep(for: .milliseconds(150))
             await self?.processEnded(id)
         }
     }

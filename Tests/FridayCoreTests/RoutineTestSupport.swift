@@ -40,7 +40,7 @@ func at(_ text: String) -> Date {
     return london.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4]))!
 }
 
-actor FakeMac: RoutineMac {
+actor FakeRoutineMac: RoutineMac {
     var apps: [FocusApp] = []
     var stubborn: Set<String> = []
     var tabs: [FocusTab] = []
@@ -54,7 +54,7 @@ actor FakeMac: RoutineMac {
     private(set) var reopened: [String] = []
     private(set) var openedURLs: [String] = []
 
-    func set(_ change: @Sendable (isolated FakeMac) -> Void) { change(self) }
+    func set(_ change: @Sendable (isolated FakeRoutineMac) -> Void) { change(self) }
 
     func runningApps() -> [FocusApp] { apps }
     func quit(_ targets: [FocusApp]) async -> [FocusApp] {
@@ -101,7 +101,7 @@ actor Heard {
 struct Bench {
     let folder: TemporaryFolder
     let clock: TestClock
-    let mac = FakeMac()
+    let mac = FakeRoutineMac()
     let heard = Heard()
     let routines: Routines
     let server: ToolServer

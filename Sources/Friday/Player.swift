@@ -48,22 +48,24 @@ final class Speaker {
     private let synthesizer: VoiceSynthesizer
     private let player: Player
     private let voice: FridayVoice
-    private let onStart: () -> Void
+    /// Called with true when talking starts and false when there's nothing left to say.
+    private let onChange: (Bool) -> Void
     private var lastSynthesis: Task<[Float], Error>?
     private var lastPlayback: Task<Void, Error>?
     private var cancelled = false
     /// The sentence being heard right now, so Friday can ignore its own voice.
     private(set) var current: String?
-    private var started = false
+    private var waiting = 0
 
-    init(synthesizer: VoiceSynthesizer, player: Player, voice: FridayVoice, onStart: @escaping () -> Void) {
+    init(synthesizer: VoiceSynthesizer, player: Player, voice: FridayVoice, onChange: @escaping (Bool) -> Void) {
         self.synthesizer = synthesizer
         self.player = player
         self.voice = voice
-        self.onStart = onStart
+        self.onChange = onChange
     }
 
     func say(_ sentence: String) {
+        waiting += 1
         let previousSynthesis = lastSynthesis, previousPlayback = lastPlayback
         let synthesis = Task { [synthesizer, voice] in
             _ = await previousSynthesis?.result
@@ -75,13 +77,12 @@ final class Speaker {
             try await previousPlayback?.value
             let samples = try await synthesis.value
             guard let self, !self.cancelled else { throw CancellationError() }
-            if !self.started {
-                self.started = true
-                self.onStart()
-            }
+            self.onChange(true)
             self.current = sentence
             defer { self.current = nil }
             try await self.player.play(samples)
+            self.waiting -= 1
+            if self.waiting == 0, !self.cancelled { self.onChange(false) }
         }
     }
 

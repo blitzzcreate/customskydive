@@ -38,6 +38,15 @@ final class FridayController {
     @ObservationIgnored private var turn = 0
     /// The wake phrase listens again as soon as nothing else has the microphone.
     @ObservationIgnored private var session: ListeningSession? { didSet { if session == nil { wake.resume() } } }
+    /// Runs timers, focus mode, briefings and suggestions, and remembers things.
+    @ObservationIgnored private(set) lazy var services = RoutineServices(
+        isBusy: { [weak self] in await self?.isOccupied ?? true },
+        upcomingEvents: { await UpcomingEvents.nextHour() },
+        say: { [weak self] in await self?.announce($0) },
+        brief: { [weak self] in await self?.giveBriefing($0) ?? false })
+    /// The next message starts a new conversation, so it brings the saved notes along.
+    @ObservationIgnored private var isNewConversation = true
+    @ObservationIgnored private var isFollowUp = false
     @ObservationIgnored private var isMusicDucked = false
     @ObservationIgnored private var learning: Task<Void, Never>?
     @ObservationIgnored let voiceLock = VoiceLock()
@@ -79,7 +88,7 @@ final class FridayController {
             return
         }
         var problems: [String] = []
-        await tools.add(AppTools.all())
+        await tools.add(AppTools.all() + services.tools)
         if let problem = await connectClaude() { problems.append(problem) }
         show("Getting ready. The first time takes a few minutes while my voice downloads.")
         do {
@@ -93,6 +102,7 @@ final class FridayController {
         if problems.isEmpty {
             state = .idle
             wake.start()
+            services.start()
             await waitForHotkeyPermission()
             if state == .idle { show(readyMessage(), hideAfter: 12) }
         } else {
@@ -253,6 +263,7 @@ final class FridayController {
 
     func forgetConversation() {
         stopEverything()
+        isNewConversation = true
         Task {
             await brain?.reset()
             try? await brain?.start()
@@ -303,7 +314,11 @@ final class FridayController {
             let current = turn
             show(rest, isUser: true)
             Task { await answer(rest, aloud: speaksAloud, turn: current) }
-        case .goodNight: stopEverything(chime: true)
+        case .goodNight:
+            stopEverything()
+            turn += 1
+            let current = turn
+            Task { await answer("Good night, Friday.", aloud: speaksAloud, turn: current) }
         case .stop: stopEverything(chime: true)
         case .ignored:
             if state == .listening {
@@ -346,6 +361,7 @@ final class FridayController {
         wake.pause()
         turn += 1
         let current = turn
+        isFollowUp = false
         state = .listening
         closeTyping()
         if chime { player.chime(.wake) }
@@ -397,8 +413,9 @@ final class FridayController {
         } else if text.isEmpty {
             state = .idle
             show("I didn't catch that.", hideAfter: 3)
-        } else if Phrase.isDismissal(text) {
-            stopEverything(chime: true)
+        } else if Phrase.isDismissal(text), await !services.routines.claims(text) {
+            await services.routines.dismissed()
+            if current == turn { stopEverything(chime: true) }
         } else {
             show(text, isUser: true)
             await answer(text, aloud: speaksAloud, turn: current)
@@ -408,13 +425,29 @@ final class FridayController {
     // MARK: - Answering
 
     private func answer(_ text: String, aloud: Bool, turn current: Int) async {
-        guard let brain else { return fail(BrainError.claudeNotFound.localizedDescription) }
+        guard current == turn else { return }
+        state = .thinking
+        let prepared = await services.routines.prepare(text)
+        await send(prepared.text, tier: prepared.tier ?? ModelRouter.tier(for: text), aloud: aloud, turn: current)
+    }
+
+    /// Returns true if Claude answered and nothing interrupted it.
+    @discardableResult
+    private func send(_ text: String, tier: ModelTier, aloud: Bool, turn current: Int, hideAfter seconds: Double = 20) async -> Bool {
+        guard current == turn else { return false }
+        guard let brain else {
+            fail(BrainError.claudeNotFound.localizedDescription)
+            return false
+        }
         state = .thinking
         var generator = SystemRandomNumberGenerator()
-        let message = Persona.message(text, honorific: Persona.honorific(firstName: firstName, using: &generator))
-        let speaker = Speaker(synthesizer: synthesizer, player: player, voice: voice) { [weak self] in
-            if self?.turn == current, self?.approval == nil { self?.state = .speaking }
+        var message = Persona.message(text, honorific: Persona.honorific(firstName: firstName, using: &generator))
+        if isNewConversation {
+            let notes = await services.routines.memory.prompt()
+            if !notes.isEmpty { message = notes + "\n\n" + message }
         }
+        guard current == turn else { return false }
+        let speaker = makeSpeaker(turn: current)
         if aloud { self.speaker = speaker }
         var chunker = SentenceChunker()
         var reply: [String] = []
@@ -429,8 +462,9 @@ final class FridayController {
         }
 
         do {
-            for await event in try await brain.ask(message, tier: ModelRouter.tier(for: text)) {
-                guard current == turn else { return }
+            for await event in try await brain.ask(message, tier: tier) {
+                guard current == turn else { return false }
+                isNewConversation = false
                 switch event {
                 case .text(let piece): add(chunker.feed(piece))
                 case .usingTool(let name):
@@ -444,14 +478,19 @@ final class FridayController {
                 case .usage(let plan): if let warning = usage.warning(for: plan) { pendingWarning = warning }
                 case .finished(let error):
                     add(chunker.flush())
-                    if let error { return fail(Self.explain(error)) }
+                    if let error {
+                        isNewConversation = true
+                        fail(Self.explain(error))
+                        return false
+                    }
                 }
             }
         } catch {
+            isNewConversation = true
             if current == turn { fail(Self.explain(error.localizedDescription)) }
-            return
+            return false
         }
-        guard current == turn else { return }
+        guard current == turn else { return false }
         if let warning = pendingWarning {
             pendingWarning = nil
             add([warning])
@@ -459,17 +498,26 @@ final class FridayController {
         if aloud {
             do { try await speaker.finish() } catch {
                 // The reply is still on screen, so losing the voice isn't fatal.
-                guard current == turn else { return }
+                guard current == turn else { return false }
             }
         }
-        guard current == turn else { return }
+        guard current == turn else { return false }
         self.speaker = nil
         level = 0
         if aloud, !reply.isEmpty {
             listenForFollowUp()
         } else {
             state = .idle
-            show(bubble, hideAfter: 20)
+            show(bubble, hideAfter: seconds)
+        }
+        return true
+    }
+
+    private func makeSpeaker(turn current: Int) -> Speaker {
+        Speaker(synthesizer: synthesizer, player: player, voice: voice) { [weak self] isSpeaking in
+            guard let self, self.turn == current, self.approval == nil else { return }
+            // Between sentences, Friday may still be working on something.
+            if isSpeaking { self.state = .speaking } else if self.state == .speaking { self.state = .thinking }
         }
     }
 
@@ -477,13 +525,39 @@ final class FridayController {
     private func listenForFollowUp() {
         let reply = bubble
         beginListening(handsFree: true, chime: false)
+        isFollowUp = true
         show(reply)
     }
 
+    // MARK: - Speaking up first
+
+    /// True while anyone is talking or Friday is working. Waiting quietly for a follow-up doesn't count.
+    private var isOccupied: Bool {
+        if state == .listening, isFollowUp { return !(session?.transcript.isEmpty ?? true) }
+        return state.isBusy || state == .loading || isTyping
+    }
+
+    private func announce(_ announcement: Announcement) async {
+        stopEverything()
+        turn += 1
+        let current = turn
+        let isAloud = speaksAloud && !announcement.isSilent
+        player.chime(.done)
+        if isAloud { await speak(announcement.text, turn: current) }
+        guard current == turn else { return }
+        show(announcement.text, hideAfter: 30)
+        if isAloud, announcement.wantsReply { listenForFollowUp() }
+    }
+
+    private func giveBriefing(_ briefing: Routines.Briefing) async -> Bool {
+        guard !isOccupied else { return false }
+        stopEverything()
+        turn += 1
+        return await send(briefing.text, tier: .deep, aloud: briefing.isAloud && speaksAloud, turn: turn, hideAfter: 180)
+    }
+
     private func speak(_ text: String, turn current: Int) async {
-        let speaker = Speaker(synthesizer: synthesizer, player: player, voice: voice) { [weak self] in
-            if self?.turn == current, self?.approval == nil { self?.state = .speaking }
-        }
+        let speaker = makeSpeaker(turn: current)
         self.speaker = speaker
         show(text)
         speaker.say(text)
