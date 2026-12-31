@@ -104,6 +104,12 @@ struct RootView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             if !friday.bubble.isEmpty { BubbleView(text: friday.bubble, isUser: friday.bubbleIsUser) }
+            if let title = friday.buttonTitle {
+                Button(title) { friday.pressButton() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .padding(.top, 10)
+            }
             if friday.isTyping {
                 TextField("Ask Friday", text: $friday.draft)
                     .textFieldStyle(.plain)

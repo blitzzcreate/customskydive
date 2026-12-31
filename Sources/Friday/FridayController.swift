@@ -10,6 +10,8 @@ final class FridayController {
     private(set) var bubble = ""
     private(set) var bubbleIsUser = false
     private(set) var isTyping = false
+    /// A setup button under the bubble, such as "Sign In to Claude".
+    private(set) var buttonTitle: String?
     var draft = ""
 
     var voice: FridayVoice {
@@ -35,6 +37,7 @@ final class FridayController {
     @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hideBubble: Task<Void, Never>?
     @ObservationIgnored private var pendingWarning: String?
+    @ObservationIgnored private var buttonPressed: CheckedContinuation<Void, Never>?
 
     private static let shortestHold = Duration.seconds(0.25)
     private static let pauseThatEndsATurn = Duration.seconds(1.4)
@@ -56,17 +59,15 @@ final class FridayController {
     // MARK: - Starting up
 
     func start() async {
-        var problems: [String] = []
-        show("Getting ready. The first time takes a few minutes while my voice downloads.")
-
-        if let found = await Task.detached(operation: { ClaudeLocator.find() }).value {
-            let support = URL.applicationSupportDirectory.appending(path: "Friday/workspace")
-            let brain = ClaudeBrain(executable: found.executable, environment: found.environment, workspace: support)
-            self.brain = brain
-            do { try await brain.start() } catch { problems.append(error.localizedDescription) }
-        } else {
-            problems.append(BrainError.claudeNotFound.localizedDescription)
+        let path = Bundle.main.bundlePath
+        if path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") {
+            state = .error
+            show("Please quit me from the menu bar, drag me into your Applications folder, then open me from there.")
+            return
         }
+        var problems: [String] = []
+        if let problem = await connectClaude() { problems.append(problem) }
+        show("Getting ready. The first time takes a few minutes while my voice downloads.")
         do { try await listener.prepare() } catch { problems.append(error.localizedDescription) }
         if let problem = await loadVoice(announce: false) { problems.append(problem) }
 
@@ -79,6 +80,48 @@ final class FridayController {
             show(problems.joined(separator: "\n\n"))
             await waitForHotkeyPermission()
         }
+    }
+
+    /// Finds Claude Code, offering to install it and sign in if needed.
+    private func connectClaude() async -> String? {
+        var found = await Self.findClaude()
+        var trouble = ""
+        while found == nil {
+            await waitForButton("Install Claude Code", "\(trouble)I think using Claude Code, which isn't on this Mac yet. It's Anthropic's own app, and I can install it for you.")
+            show("Installing Claude Code. This can take a few minutes…")
+            _ = await ClaudeSetup.install()
+            found = await Self.findClaude()
+            trouble = "That didn't work. Check your internet connection and try again.\n\n"
+        }
+        guard let found else { return nil }
+        trouble = ""
+        while await !ClaudeSetup.isSignedIn(executable: found.executable, environment: found.environment) {
+            await waitForButton("Sign In to Claude", "\(trouble)Sign in with your Claude plan and I'm all yours. This opens your browser, and I never see your password.")
+            show("Finish signing in with your browser. I'll wait here.")
+            _ = await ClaudeSetup.signIn(executable: found.executable, environment: found.environment)
+            trouble = "I'm still not signed in. Let's try again.\n\n"
+        }
+        let workspace = URL.applicationSupportDirectory.appending(path: "Friday/workspace")
+        let brain = ClaudeBrain(executable: found.executable, environment: found.environment, workspace: workspace)
+        self.brain = brain
+        do { try await brain.start() } catch { return error.localizedDescription }
+        return nil
+    }
+
+    private static func findClaude() async -> (executable: URL, environment: [String: String])? {
+        await Task.detached { ClaudeLocator.find() }.value
+    }
+
+    private func waitForButton(_ title: String, _ message: String) async {
+        show(message)
+        buttonTitle = title
+        await withCheckedContinuation { buttonPressed = $0 }
+    }
+
+    func pressButton() {
+        buttonTitle = nil
+        buttonPressed?.resume()
+        buttonPressed = nil
     }
 
     @discardableResult
@@ -142,6 +185,7 @@ final class FridayController {
     }
 
     func beginTyping() {
+        guard state != .loading else { return }
         stopEverything()
         bubble = ""
         isTyping = true
@@ -342,7 +386,7 @@ final class FridayController {
     private static func explain(_ error: String) -> String {
         let lowered = error.lowercased()
         if ["log in", "login", "logged in", "authenticat", "oauth"].contains(where: lowered.contains) {
-            return "Claude Code isn't signed in. Open Terminal, run claude, sign in with your Claude plan, then restart me."
+            return "I've been signed out of Claude. Quit me from the menu bar and open me again, and I'll help you sign back in."
         }
         return error
     }

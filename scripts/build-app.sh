@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds build/Friday.app. Add --install to copy it to Applications and open it.
+# Builds build/Friday.app. Add --install to copy it to Applications and open it,
+# or --disk-image to make build/Friday.dmg for sharing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,4 +32,13 @@ if [[ "${1:-}" == "--install" ]]; then
     cp -R "$app" /Applications/
     open /Applications/Friday.app
     echo "Friday is running. Look for the orb at the bottom of your screen."
+fi
+
+if [[ "${1:-}" == "--disk-image" ]]; then
+    rm -rf build/image build/Friday.dmg
+    mkdir build/image
+    ditto "$app" build/image/Friday.app
+    ln -s /Applications build/image/Applications
+    hdiutil create -volname Friday -srcfolder build/image -ov -format UDZO build/Friday.dmg
+    rm -rf build/image
 fi

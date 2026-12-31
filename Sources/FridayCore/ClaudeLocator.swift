@@ -29,7 +29,7 @@ public enum ClaudeLocator {
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
         // A profile that waits for input shouldn't hang Friday.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         guard let start = text.range(of: "<<", options: .backwards),
             let end = text.range(of: ">>", range: start.upperBound..<text.endIndex)

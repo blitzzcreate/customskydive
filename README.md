@@ -6,20 +6,19 @@ This is stage 1: talking. Friday can't control your Mac yet.
 
 ## Install
 
-You need a Mac with an Apple chip and macOS 26 or later. Paste this into Terminal:
+You need a Mac with an Apple chip, macOS 26 or later, and a paid Claude plan.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/blitzzcreate/customskydive/claude/intelligent-meitner-trdog2/install.sh | bash
-```
+1. [Download Friday](https://github.com/blitzzcreate/customskydive/releases/download/preview/Friday.dmg) and open the file.
+2. Drag Friday into Applications.
+3. Open Friday from Applications. macOS will say it can't verify it, because this test version isn't registered with Apple. Click **Done**.
+4. Go to System Settings > Privacy & Security, scroll down, and click **Open Anyway** next to Friday.
 
-It puts Friday in your Applications folder and opens it. Friday thinks with [Claude Code](https://code.claude.com/docs/en/setup), using your Claude plan. If that isn't installed or signed in, the installer tells you what to paste next.
-
-The first launch downloads the voice, so give it a few minutes. To update Friday, run the same line again.
-
-macOS will ask for two permissions:
+Friday walks you through the rest. It thinks with Claude Code, so it offers to install that and sign you in. Then macOS asks for two permissions:
 
 - **Microphone**, so Friday can hear you.
 - **Accessibility**, so holding Right Option works in every app. You can click the orb to talk without it.
+
+The first launch downloads the voice, so give it a few minutes. To update, download Friday again and replace the old one.
 
 After an update, macOS may stop recognizing Friday under Accessibility. If Right Option stops working, remove Friday from that list with the minus button, then open Friday again.
 

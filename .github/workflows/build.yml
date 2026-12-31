@@ -17,21 +17,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build Friday
-        run: ./scripts/build-app.sh 2>&1 | tail -30; exit ${PIPESTATUS[0]}
+        run: ./scripts/build-app.sh --disk-image 2>&1 | tail -30; exit ${PIPESTATUS[0]}
       - name: Check it
         run: |
           codesign --verify --strict --verbose=2 build/Friday.app
           lipo -archs build/Friday.app/Contents/MacOS/Friday
           otool -L build/Friday.app/Contents/MacOS/Friday | grep -vE '/usr/lib|/System' || true
-          ditto -c -k --keepParent build/Friday.app Friday.zip
-          ls -lh Friday.zip
+          hdiutil attach -nobrowse -mountpoint /tmp/friday build/Friday.dmg
+          ls -l /tmp/friday
+          codesign --verify --strict /tmp/friday/Friday.app
+          hdiutil detach /tmp/friday
+          ls -lh build/Friday.dmg
       - name: Post the download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --target "$GITHUB_SHA" \
             --title "Friday preview" --notes "The newest test build of Friday, for Macs with an Apple chip and macOS 26 or later. See the README to install it."
-          gh release upload preview Friday.zip --clobber
+          gh release upload preview build/Friday.dmg --clobber
 
   # Apple-chip machines are often in short supply. This compiles the same app on an Intel one,
   # and runs what it can there. Friday itself is only for Apple chips.

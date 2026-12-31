@@ -38,7 +38,7 @@ public actor ClaudeBrain {
     public init(executable: URL, environment: [String: String], workspace: URL) {
         self.executable = executable
         // An API key would quietly bill per use instead of using the Claude plan.
-        self.environment = environment.filter { !["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains($0.key) }
+        self.environment = ClaudeSetup.withoutKeys(environment)
         self.workspace = workspace
     }
 
