@@ -1,8 +1,6 @@
 # Friday
 
-A voice assistant for your Mac. Hold a key, ask something, and a calm British butler answers. Claude does the thinking. Hearing you and speaking back both happen on your Mac.
-
-This is stage 1: talking. Friday can't control your Mac yet.
+A voice assistant for your Mac. Say "Okay Friday" or hold a key, and a calm British butler answers, or gets on with it. Claude does the thinking. Hearing you and speaking back both happen on your Mac.
 
 ## Install
 
@@ -16,7 +14,9 @@ You need a Mac with an Apple chip, macOS 26 or later, and a paid Claude plan.
 Friday walks you through the rest. It thinks with Claude Code, so it offers to install that and sign you in. Then macOS asks for two permissions:
 
 - **Microphone**, so Friday can hear you.
-- **Accessibility**, so holding Right Option works in every app. You can click the orb to talk without it.
+- **Accessibility**, so it can control apps and holding Right Option works everywhere.
+
+Others come up the first time they're needed, such as Calendar, Contacts, controlling Music, or Screen Recording for looking at pictures of your screen. Screen Recording only starts working after you quit and reopen Friday.
 
 The first launch downloads the voice, so give it a few minutes. To update, download Friday again and replace the old one.
 
@@ -26,23 +26,51 @@ After an update, macOS may stop recognizing Friday under Accessibility. If Right
 
 | Do this | What happens |
 |---|---|
-| Hold Right Option, talk, let go | Friday answers |
-| Just keep talking after an answer | Friday is still listening, for up to a minute of quiet |
-| Say "that's good" or "Okay Friday, that's all" | Ends the chat (only while the orb is blue) |
-| Press Escape or click the orb | Stops whatever Friday is doing |
-| Click the orb when it's idle | Starts listening without the keyboard |
+| Say "Okay Friday", with your request in the same breath if you like | Friday answers or does it |
+| Hold Right Option, talk, let go | The same, without the wake phrase |
+| Keep talking after an answer | Friday is still listening, for up to a minute of quiet |
+| Say "Okay Friday, that's good" | Stops it. Over laptop speakers this can take a second try |
+| Press Escape or click the orb | Always stops it |
+| Say "Good night, Friday" | Recaps the day, previews tomorrow and winds down |
 
-The menu bar icon has typing, voices, muting, your name and Open at Login. Friday needs to be running to hear you, but it has no window to keep open.
+Things to try:
 
-Orb colors: blue is listening, purple is thinking, gold is talking, and red-orange means something went wrong.
+- "Open Notes and write a shopping list."
+- "What's on my calendar tomorrow?"
+- "Set a timer for 25 minutes." or "Start focus mode for an hour."
+- "When I say homework mode, open Notes and Chrome."
+- "Show me how to add a filter in Numbers." Friday circles where to click and waits for you. Tap Right Command to skip ahead.
+- "Remember that I prefer window seats."
+
+The menu bar icon has typing, voices, muting, the wake phrase, learning your voice, Open at Login, and Friday's Files, where you can read and edit everything it remembers.
+
+Orb colors: blue is listening, purple is thinking, gold is talking, red is waiting for your permission, and orange means something went wrong.
+
+### Email, calendars and music
+
+Friday uses the connectors in your Claude account, such as Gmail, Google Calendar, Microsoft 365 and Spotify. Add them at [claude.ai](https://claude.ai/customize/connectors). Without them, it uses the Mail, Calendar, Reminders, Messages, Notes, Music and Spotify apps on your Mac.
+
+### Do Not Disturb
+
+macOS doesn't let apps switch this on, so focus mode uses two shortcuts you make once in the Shortcuts app: "Friday Focus On" and "Friday Focus Off". Ask Friday how, and it will walk you through it.
+
+## What Friday asks about first
+
+The app checks every action itself, so Claude can't skip this, whatever a web page or email says.
+
+- **A spoken yes or a click:** sending emails and messages, overwriting files, changing many files at once.
+- **Touch ID:** moving files to the Trash, deleting events, buying things, passwords.
+- **Never:** deleting files for good, emptying the Trash, typing into Terminal, changing Privacy & Security settings.
+
+It judges buttons by their labels, so a misleading page could still fool it. Keep an eye on it around money.
 
 ## Privacy
 
-- The microphone is on only while the orb is blue.
-- What you say goes to Claude as text. Audio stays on your Mac.
+- To hear "Okay Friday", the microphone stays on, and macOS shows its orange dot. That audio is checked on your Mac and thrown away. You can turn this off in the menu.
+- What you ask goes to Claude as text. So does whatever Friday reads to do the job: your screen, an email, a file.
 - Friday uses your Claude Code sign-in and never sees it. It ignores API keys, so it can't run up a separate bill.
-- Web search is the only tool Claude has here. It can't open files or run commands.
-- Conversations aren't saved. Friday forgets when you quit.
+- Memories, saved commands and a few days of what you asked for are kept in plain files on your Mac. Your voiceprint stays there too.
+- "Only Answer to My Voice" is a filter, not a lock. A similar voice or a recording can get through.
 
 Running it on your own Claude plan is meant for personal use. If you share the app with other people, switch it to the Claude API.
 
