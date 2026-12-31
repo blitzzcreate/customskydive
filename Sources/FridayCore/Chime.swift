@@ -7,7 +7,8 @@ public enum Chime: CaseIterable, Sendable {
     /// (start time, start pitch, end pitch, length)
     private var notes: [(Double, Double, Double, Double)] {
         switch self {
-        case .wake: [(0, 440, 660, 0.16), (0.09, 880, 990, 0.26)]
+        // A low power-up sweep, then three quick notes climbing over it.
+        case .wake: [(0, 130, 392, 0.42), (0.14, 784, 784, 0.12), (0.21, 1175, 1175, 0.12), (0.28, 1568, 1580, 0.34)]
         case .done: [(0, 880, 780, 0.14), (0.09, 587, 440, 0.28)]
         case .error: [(0, 220, 196, 0.2), (0.16, 185, 165, 0.3)]
         }

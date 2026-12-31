@@ -323,8 +323,8 @@ final class FridayController {
                 guard current == turn else { return }
                 switch event {
                 case .text(let piece): add(chunker.feed(piece))
-                case .searching:
-                    if !hasSpoken {
+                case .usingTool(let name):
+                    if name == "WebSearch", !hasSpoken {
                         hasSpoken = true
                         show("Looking that up…")
                         if aloud { speaker.say("One moment, let me look that up.") }

@@ -21,6 +21,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .build
+            .build-intel
+          key: ${{ github.job }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ hashFiles('Package.swift') }}-
       # An optimized build takes over 15 minutes on these machines, and Friday doesn't need it to test.
       - name: Build Friday
         env:
@@ -36,7 +43,9 @@ jobs:
           codesign --verify --strict /tmp/friday/Friday.app
           hdiutil detach /tmp/friday
           ls -lh build/Friday.dmg
+      # Only versions that have been checked replace the download.
       - name: Post the download
+        if: contains(github.event.head_commit.message, '[preview]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,6 +60,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .build
+            .build-intel
+          key: ${{ github.job }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ hashFiles('Package.swift') }}-
       - name: Try the self-test on Intel
         continue-on-error: true
         run: |
@@ -75,6 +91,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .build
+            .build-intel
+          key: ${{ github.job }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ hashFiles('Package.swift') }}-
       - name: Run tests
         run: swift test 2>&1 | tee test.log | tail -60; exit ${PIPESTATUS[0]}
       - name: Build the app

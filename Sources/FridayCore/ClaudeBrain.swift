@@ -20,6 +20,9 @@ public actor ClaudeBrain {
     private let executable: URL
     private let environment: [String: String]
     private let workspace: URL
+    private let toolConfiguration: String?
+    private let connectorRisk: @Sendable (String, JSON) async -> Risk
+    private let approver: Approver?
 
     private var process: Process?
     private var input: FileHandle?
@@ -35,22 +38,41 @@ public actor ClaudeBrain {
         var idleWaiters: [CheckedContinuation<Void, Never>] = []
     }
 
-    public init(executable: URL, environment: [String: String], workspace: URL) {
+    /// - Parameters:
+    ///   - toolConfiguration: From `ToolBridge.configuration`. Without it, Claude can only talk and search the web.
+    ///   - connectorRisk: How risky a tool from the user's Claude connectors is. Friday's own tools decide for themselves.
+    public init(
+        executable: URL, environment: [String: String], workspace: URL, toolConfiguration: String? = nil,
+        connectorRisk: @escaping @Sendable (String, JSON) async -> Risk = { _, _ in .never("that tool isn't set up") },
+        approver: Approver? = nil
+    ) {
+        self.toolConfiguration = toolConfiguration
+        self.connectorRisk = connectorRisk
+        self.approver = approver
         self.executable = executable
         // An API key would quietly bill per use instead of using the Claude plan.
         self.environment = ClaudeSetup.withoutKeys(environment)
         self.workspace = workspace
     }
 
-    static func arguments(model: ModelTier) -> [String] {
-        [
+    static func arguments(model: ModelTier, toolConfiguration: String? = nil) -> [String] {
+        var arguments = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--model", model.rawValue, "--effort", "medium",
             "--system-prompt", Persona.systemPrompt,
-            // Web search is the only tool Friday has for now: no files, no commands.
-            "--tools", "WebSearch", "--allowedTools", "WebSearch", "--permission-prompts", "none",
-            "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+            // None of Claude Code's own file or command tools are available. Friday's are the only way to touch the Mac.
+            "--tools", "WebSearch,ToolSearch", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
         ]
+        if let toolConfiguration {
+            // Friday's tools ask for approval themselves. Everything else comes to `handlePermission`.
+            arguments += [
+                "--allowedTools", "WebSearch,ToolSearch,mcp__friday", "--permission-prompt-tool", "stdio",
+                "--mcp-config", toolConfiguration,
+            ]
+        } else {
+            arguments += ["--allowedTools", "WebSearch", "--permission-prompts", "none", "--strict-mcp-config"]
+        }
+        return arguments
     }
 
     /// Starts Claude ahead of time so the first question isn't slow.
@@ -60,7 +82,7 @@ public actor ClaudeBrain {
         let process = Process()
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.executableURL = executable
-        process.arguments = Self.arguments(model: model)
+        process.arguments = Self.arguments(model: model, toolConfiguration: toolConfiguration)
         process.environment = environment
         process.currentDirectoryURL = workspace
         process.standardInput = stdin
@@ -98,7 +120,14 @@ public actor ClaudeBrain {
         Task { [weak self] in
             var lines = LineBuffer()
             for await chunk in chunks {
-                for line in lines.feed(chunk) { await self?.handle(ClaudeProtocol.events(from: line), from: id) }
+                for line in lines.feed(chunk) {
+                    if let request = ClaudeProtocol.permissionRequest(from: line) {
+                        // Waits for the user, so it can't hold up reading.
+                        Task { [weak self] in await self?.handlePermission(request, from: id) }
+                    } else {
+                        await self?.handle(ClaudeProtocol.events(from: line), from: id)
+                    }
+                }
             }
             await self?.processEnded(id)
         }
@@ -159,6 +188,15 @@ public actor ClaudeBrain {
         for event in events {
             if case .finished(let error) = event { endTurn(error: error) } else { turn?.output.yield(event) }
         }
+    }
+
+    private func handlePermission(_ request: ClaudeProtocol.PermissionRequest, from id: Int) async {
+        var refusal: String? = "Not allowed."
+        if let approver {
+            refusal = await Approval.refusal(for: connectorRisk(request.tool, request.input), approver: approver)
+        }
+        guard id == processID else { return }
+        try? write(ClaudeProtocol.permissionAnswer(request, refusal: refusal))
     }
 
     private func endTurn(error: String?) {

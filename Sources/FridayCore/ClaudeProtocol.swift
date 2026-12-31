@@ -2,7 +2,8 @@ import Foundation
 
 public enum BrainEvent: Equatable, Sendable {
     case text(String)
-    case searching
+    /// Claude started using a tool, such as "WebSearch" or "mcp__friday__open_app".
+    case usingTool(String)
     case usage(PlanUsage)
     /// The turn is over. `error` is set if it failed.
     case finished(error: String?)
@@ -20,6 +21,27 @@ enum ClaudeProtocol {
 
     static func setModel(_ model: String, id: String) -> Data {
         line(["type": "control_request", "request_id": id, "request": ["subtype": "set_model", "model": model]])
+    }
+
+    /// Claude asking to use a tool that isn't Friday's own, such as a Gmail connector.
+    struct PermissionRequest: Equatable { var id: String, tool: String, input: JSON }
+
+    static func permissionRequest(from line: Data) -> PermissionRequest? {
+        guard let message = JSON(data: line), message["type"].string == "control_request",
+            message["request"]["subtype"].string == "can_use_tool", let id = message["request_id"].string,
+            let tool = message["request"]["tool_name"].string
+        else { return nil }
+        return PermissionRequest(id: id, tool: tool, input: message["request"]["input"])
+    }
+
+    static func permissionAnswer(_ request: PermissionRequest, refusal: String?) -> Data {
+        let decision: JSON = refusal.map { ["behavior": "deny", "message": .string($0)] }
+            ?? ["behavior": "allow", "updatedInput": request.input]
+        let answer: JSON = [
+            "type": "control_response",
+            "response": ["subtype": "success", "request_id": .string(request.id), "response": decision],
+        ]
+        return answer.data + [0x0A]
     }
 
     private static func line(_ object: [String: Any]) -> Data {
@@ -42,7 +64,7 @@ enum ClaudeProtocol {
                 return [.text(text)]
             }
             if let block = event["content_block"] as? [String: Any] {
-                if block["type"] as? String == "tool_use" { return [.searching] }
+                if block["type"] as? String == "tool_use" { return [.usingTool(block["name"] as? String ?? "")] }
                 // Keeps text before and after a search from running together.
                 if block["type"] as? String == "text" { return [.text("\n")] }
             }
