@@ -88,7 +88,11 @@ final class FridayController {
             return
         }
         var problems: [String] = []
-        await tools.add(AppTools.all() + services.tools)
+        let screen = MacScreen()
+        let marks = TeachOverlay.tools(
+            overlay: overlay, resolveElement: { try await screen.frame(of: $0) },
+            resolveImageRect: { try await screen.frame(ofPicture: $0) })
+        await tools.add(MacTools.all(screen: screen) + AppTools.all() + services.tools + marks)
         if let problem = await connectClaude() { problems.append(problem) }
         show("Getting ready. The first time takes a few minutes while my voice downloads.")
         do {

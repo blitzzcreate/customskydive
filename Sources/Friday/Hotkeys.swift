@@ -35,6 +35,8 @@ final class Hotkeys {
     }
 
     private func handle(_ event: NSEvent) {
+        // Keys Friday presses for Claude aren't the user's.
+        if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == MacInput.marker { return }
         if event.type == .keyDown {
             if isHeld {
                 isHeld = false

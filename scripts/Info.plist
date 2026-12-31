@@ -16,6 +16,10 @@
     <key>NSCalendarsFullAccessUsageDescription</key><string>Friday reads and adds events when you ask.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>Friday reads and adds reminders when you ask.</string>
     <key>NSContactsUsageDescription</key><string>Friday looks up who you want to message.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Friday finds and organizes files when you ask.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Friday finds and organizes files when you ask.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Friday finds and organizes files when you ask.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>Friday finds and organizes files when you ask.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Friday turns your speech into text on this Mac.</string>
 </dict>
 </plist>

@@ -174,6 +174,20 @@ actor MacScreen {
 
     // MARK: - Finding things again
 
+    /// For drawing around something `read` or `look` found. In points from the top left of the main display.
+    func frame(of id: String) throws -> CGRect {
+        guard case .item(let item)? = try spot(["element": .string(id)]) else { throw MacError.stale }
+        guard let frame = item.frame, !frame.isEmpty else { throw MacError("That isn't visible on screen. Read the screen again.") }
+        return frame
+    }
+
+    func frame(ofPicture rect: CGRect) throws -> CGRect {
+        guard let picture = pictures.last, let start = picture.screenPoint(x: rect.minX, y: rect.minY),
+            let end = picture.screenPoint(x: min(rect.maxX, Double(picture.width) - 1), y: min(rect.maxY, Double(picture.height) - 1))
+        else { throw MacError("That's outside the latest picture. Look at the screen again.") }
+        return CGRect(x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y)
+    }
+
     /// What Claude pointed at with `element`, or with `picture`, `x` and `y`. Nil if it didn't point at anything.
     func spot(_ input: JSON, x: String = "x", y: String = "y") throws -> Spot? {
         if input["element"] != .null {

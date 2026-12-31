@@ -26,6 +26,8 @@ enum SelfTest {
             report("teaching marks", "drawn")
         } catch { report("teaching marks", "\(error)", ok: false) }
 
+        await checkTools { report($0, $1, ok: $2) }
+
         let line = "Good evening, Sir. The weather in London is dreadful, as is tradition."
         for voice in [FridayVoice.fable, .george] {
             do {
@@ -43,6 +45,42 @@ enum SelfTest {
             } catch { report("voice \(voice.rawValue)", "\(error)", ok: false) }
         }
         exit(failed ? 1 : 0)
+    }
+
+    /// Reaches the real tools the way Claude does, through a second copy of this program.
+    private static func checkTools(report: (String, String, Bool) -> Void) async {
+        let path = "/tmp/friday-test-\(ProcessInfo.processInfo.processIdentifier).sock"
+        let services = RoutineServices(isBusy: { true }, say: { _ in }, brief: { _ in false })
+        let overlay = TeachOverlay()
+        let server = ToolServer(approver: ControllerApprover())
+        await server.add(MacTools.all() + AppTools.all() + services.tools)
+        await server.add(TeachOverlay.tools(overlay: overlay, resolveElement: { _ in .zero }, resolveImageRect: { $0 }))
+        do {
+            try ToolBridge.listen(path: path, token: "test", server: server)
+            let process = Process(), input = Pipe(), output = Pipe()
+            process.executableURL = Bundle.main.executableURL
+            process.arguments = ["--bridge", path]
+            process.environment = [ToolBridge.tokenVariable: "test"]
+            process.standardInput = input
+            process.standardOutput = output
+            try process.run()
+            func ask(_ message: JSON) async -> JSON {
+                try? input.fileHandleForWriting.write(contentsOf: message.data + [0x0A])
+                do { for try await line in output.fileHandleForReading.bytes.lines { return JSON(data: Data(line.utf8)) ?? .null } } catch {}
+                return .null
+            }
+            let tools = await ask(["id": 1, "method": "tools/list"])["result"]["tools"].array ?? []
+            let names = tools.compactMap { $0["name"].string }
+            report("tools", "\(names.count): \(names.joined(separator: " "))", names.count > 30 && Set(names).count == names.count)
+            process.terminate()
+            for (name, arguments) in [("list_windows", [:]), ("read_screen", ["app": "Finder"]), ("list_folder", ["path": "/Applications"])] as [(String, JSON)] {
+                let result = await server.call(name, arguments)
+                if case .text(let text)? = result.content.first {
+                    // Without permission these explain themselves, which is also worth seeing.
+                    print("INFO \(name): \(text.prefix(400).replacingOccurrences(of: "\n", with: " | "))")
+                }
+            }
+        } catch { report("tools", "\(error)", false) }
     }
 
     private static func hear(_ file: URL, report: (String, Bool) -> Void) async {

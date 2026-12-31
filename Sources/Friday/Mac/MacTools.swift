@@ -3,14 +3,13 @@ import FridayCore
 
 /// What Claude can do with the Mac: apps, the screen, mouse, keyboard and files.
 enum MacTools {
-    static func all() -> [Tool] {
+    static func all(screen: MacScreen = MacScreen()) -> [Tool] {
         let home = NSHomeDirectory()
         let paths = MacPaths(home: home, own: [Bundle.main.bundlePath, home + "/Library/Application Support/Friday"])
         let files = MacFiles.tools(
             paths: paths,
             trash: { path in try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) },
             readDocument: { path in MacFinding.documentText(path) })
-        let screen = MacScreen()
         return [open(paths), quit()] + looking(screen) + MacActions(screen: screen).tools() + [find(paths)] + files
     }
 
