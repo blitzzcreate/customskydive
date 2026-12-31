@@ -10,4 +10,4 @@ if [[ ! -d $libs ]]; then
     id=$(docker create "$image"); docker cp -q "$id:/usr/lib/swift/linux" "$libs.$$"; docker rm "$id" >/dev/null
     mv -T "$libs.$$" "$libs" 2>/dev/null || rm -rf "$libs.$$"
 fi
-LD_LIBRARY_PATH=$libs .build/linux/debug/FridayPackageTests.xctest --testing-library swift-testing "$@" 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" | grep -vE "◇|✔ (Test|Suite) .* passed|↳"
+LD_LIBRARY_PATH=$libs .build/linux/debug/FridayPackageTests.xctest --testing-library swift-testing --no-parallel "$@" 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" | grep -vE "◇|✔ (Test|Suite) .* passed|↳"

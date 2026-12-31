@@ -12,6 +12,10 @@
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>Friday listens for “Okay Friday” and for what you ask it. Audio stays on this Mac.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Friday controls apps like Mail, Messages, Notes, Music, Spotify and Chrome when you ask.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Friday reads and adds events when you ask.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>Friday reads and adds reminders when you ask.</string>
+    <key>NSContactsUsageDescription</key><string>Friday looks up who you want to message.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Friday turns your speech into text on this Mac.</string>
 </dict>
 </plist>

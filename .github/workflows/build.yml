@@ -99,7 +99,7 @@ jobs:
           key: ${{ github.job }}-${{ hashFiles('Package.swift') }}-${{ github.sha }}
           restore-keys: ${{ github.job }}-${{ hashFiles('Package.swift') }}-
       - name: Run tests
-        run: swift test 2>&1 | tee test.log | tail -60; exit ${PIPESTATUS[0]}
+        run: swift test --no-parallel 2>&1 | tee test.log | tail -60; exit ${PIPESTATUS[0]}
       - name: Build the app
         run: ./scripts/build-app.sh 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Self-test

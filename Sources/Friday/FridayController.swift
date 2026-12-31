@@ -5,7 +5,9 @@ import Observation
 /// Runs the conversation: listen, think, speak, then listen for a follow-up.
 @MainActor @Observable
 final class FridayController {
-    private(set) var state = OrbState.loading
+    private(set) var state = OrbState.loading {
+        didSet { duckMusic(state == .listening || state == .speaking || state == .needsApproval) }
+    }
     private(set) var level = 0.0
     private(set) var bubble = ""
     private(set) var bubbleIsUser = false
@@ -36,6 +38,7 @@ final class FridayController {
     @ObservationIgnored private var turn = 0
     /// The wake phrase listens again as soon as nothing else has the microphone.
     @ObservationIgnored private var session: ListeningSession? { didSet { if session == nil { wake.resume() } } }
+    @ObservationIgnored private var isMusicDucked = false
     @ObservationIgnored private var learning: Task<Void, Never>?
     @ObservationIgnored let voiceLock = VoiceLock()
     @ObservationIgnored lazy var wake = WakeListener(lock: voiceLock)
@@ -76,6 +79,7 @@ final class FridayController {
             return
         }
         var problems: [String] = []
+        await tools.add(AppTools.all())
         if let problem = await connectClaude() { problems.append(problem) }
         show("Getting ready. The first time takes a few minutes while my voice downloads.")
         do {
@@ -127,7 +131,8 @@ final class FridayController {
         let workspace = URL.applicationSupportDirectory.appending(path: "Friday/workspace")
         let brain = ClaudeBrain(
             executable: found.executable, environment: found.environment, workspace: workspace,
-            toolConfiguration: startBridge(), approver: ControllerApprover())
+            toolConfiguration: startBridge(),
+            connectorRisk: { ConnectorPolicy.risk(tool: $0, input: $1) }, approver: ControllerApprover())
         self.brain = brain
         do { try await brain.start() } catch { return error.localizedDescription }
         return nil
@@ -609,6 +614,13 @@ final class FridayController {
     }
 
     // MARK: - Display
+
+    /// Turns music down while either of you is talking.
+    private func duckMusic(_ quiet: Bool) {
+        guard quiet != isMusicDucked else { return }
+        isMusicDucked = quiet
+        quiet ? MusicDucker.shared.begin() : MusicDucker.shared.end()
+    }
 
     private func receive(level new: Float, from source: OrbState) {
         guard state == source else { return }
