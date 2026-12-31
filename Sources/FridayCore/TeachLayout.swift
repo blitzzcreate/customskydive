@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Converts between AppKit's screen coordinates (y goes up from the bottom of the main display) and
 /// the ones used here (y goes down from its top). The same flip works both ways, on every display.
 public struct TeachFlip: Sendable {

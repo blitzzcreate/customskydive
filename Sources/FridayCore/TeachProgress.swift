@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Works out whether the user has done the step they were shown. It's fed clicks, keys and
 /// glances at the screen from the moment the marks appear, so acting quickly still counts.
 /// Times are in seconds, from any steady clock.

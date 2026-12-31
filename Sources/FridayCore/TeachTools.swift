@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// Where marks get drawn. The app's overlay is the real one.
 public protocol TeachSurface: Sendable {
     /// Replaces whatever is showing. `seconds` is how long until the marks fade by themselves.

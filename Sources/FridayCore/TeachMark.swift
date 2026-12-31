@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
 /// One thing drawn on screen to show the user where to look.
 ///
 /// Everything in the Teach files uses one coordinate system unless it says otherwise: points, with
