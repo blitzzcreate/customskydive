@@ -128,4 +128,59 @@ struct LiveTests {
         #expect(reply.lowercased().contains("teal"))
         await brain.reset()
     }
+
+    /// Pretend tools, reached the same way as the real ones.
+    @Test(.timeLimit(.minutes(2))) func usesToolsAndRespectsANo() async throws {
+        let found = try #require(ClaudeLocator.find())
+        let approver = StubApprover(false), done = Recorder()
+        let server = ToolServer(approver: approver)
+        await server.add([
+            Tool("open_app", "Opens an app.", properties: ["name": ["type": "string"]], required: ["name"]) {
+                await done.add("open \($0["name"].string ?? "")")
+                return .text("Opened.")
+            },
+            Tool(
+                "send_email", "Sends an email.", properties: ["to": ["type": "string"], "body": ["type": "string"]],
+                required: ["to", "body"], risk: { .confirm("Send this email to \($0["to"].string ?? "")?") }
+            ) { _ in
+                await done.add("sent")
+                return .text("Sent.")
+            },
+        ])
+        let path = "/tmp/friday-live-\(UInt32.random(in: 0...9_999_999)).sock"
+        try ToolBridge.listen(path: path, token: "token", server: server)
+        let bridge = FileManager.default.temporaryDirectory.appendingPathComponent("bridge-\(UUID().uuidString)")
+        try """
+            #!/usr/bin/env python3
+            import os,socket,sys,threading
+            s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[2]);s.sendall((os.environ["FRIDAY_BRIDGE_TOKEN"]+"\\n").encode())
+            def back():
+                while d:=s.recv(65536): os.write(1,d)
+                os._exit(0)
+            threading.Thread(target=back,daemon=True).start()
+            while d:=os.read(0,65536): s.sendall(d)
+            """.write(to: bridge, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bridge.path)
+        let brain = ClaudeBrain(
+            executable: found.executable, environment: found.environment,
+            workspace: FileManager.default.temporaryDirectory.appendingPathComponent("friday-live"),
+            toolConfiguration: ToolBridge.configuration(executable: bridge.path, path: path, token: "token"), approver: approver)
+        for question in ["Open Safari and Notes.", "Email dana@example.com that lunch is at noon."] {
+            var chunker = SentenceChunker(), spoken: [String] = []
+            let started = Date()
+            for await event in try await brain.ask(Persona.message(question, honorific: "Sir"), tier: .fast) {
+                if case .text(let text) = event { spoken += chunker.feed(text) }
+                if case .finished(let error) = event { #expect(error == nil) }
+            }
+            print("Q:", question, Date().timeIntervalSince(started), spoken + chunker.flush())
+        }
+        #expect(await done.items == ["open Safari", "open Notes"])
+        #expect(await approver.asked == [.confirm("Send this email to dana@example.com?")])
+        await brain.reset()
+    }
+}
+
+actor Recorder {
+    private(set) var items: [String] = []
+    func add(_ item: String) { items.append(item) }
 }
