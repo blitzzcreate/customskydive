@@ -11,6 +11,10 @@ final class Player: @unchecked Sendable {
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in onLevel(MicCapture.level(of: buffer)) }
+        // Changing headphones stops the engine mid-sentence. Let go of the sentence instead of waiting forever.
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [node] _ in
+            DispatchQueue.global().async { node.stop() }
+        }
     }
 
     /// Returns once the audio has been heard, or straight away if `stop()` is called.
