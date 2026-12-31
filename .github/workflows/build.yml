@@ -7,23 +7,36 @@ permissions:
   contents: read
 
 jobs:
-  # Apple-chip machines are often in short supply. This compiles the same app on an Intel one.
+  # Apple-chip machines are often in short supply. This compiles the same app on an Intel one,
+  # and runs what it can there. Friday itself is only for Apple chips.
   compile:
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compile for Apple chips
         run: swift build --product Friday --triple arm64-apple-macosx26.0 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Show errors
         if: failure()
         run: grep -hE 'error:' build.log | sort -u | head -9 | while read -r line; do echo "::error::$line"; done
+      - name: Try the self-test on Intel
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          swift build --product Friday --scratch-path .build-intel 2>&1 | grep -E 'error:|complete' | head -20
+          .build-intel/debug/Friday --self-test "$PWD/out" 2>&1 | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-intel
+          path: out
+          if-no-files-found: ignore
 
   mac:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run tests
         run: swift test 2>&1 | tee test.log | tail -60; exit ${PIPESTATUS[0]}
       - name: Build the app
