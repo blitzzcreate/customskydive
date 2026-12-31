@@ -36,6 +36,7 @@ final class FridayController {
     @ObservationIgnored private var turn = 0
     /// The wake phrase listens again as soon as nothing else has the microphone.
     @ObservationIgnored private var session: ListeningSession? { didSet { if session == nil { wake.resume() } } }
+    @ObservationIgnored private var learning: Task<Void, Never>?
     @ObservationIgnored let voiceLock = VoiceLock()
     @ObservationIgnored lazy var wake = WakeListener(lock: voiceLock)
     @ObservationIgnored private var speaker: Speaker?
@@ -257,6 +258,8 @@ final class FridayController {
     private func stopEverything(chime: Bool = false) {
         turn += 1
         answerApproval(false)
+        learning?.cancel()
+        learning = nil
         overlay.clear()
         let tools = tools
         Task { await tools.cancelAll() }
@@ -311,7 +314,7 @@ final class FridayController {
         state = .listening
         turn += 1
         let current = turn
-        Task {
+        learning = Task {
             do {
                 try await wake.learnVoice { show($0) }
                 guard current == turn else { return }
