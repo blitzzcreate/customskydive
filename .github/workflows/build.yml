@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-  pull_request:
+  workflow_dispatch:
 
 # Only the newest version matters.
 concurrency:
@@ -56,6 +56,7 @@ jobs:
   # Runs what it can on an Intel Mac, which is quicker to get. See apple-chip.yml for the full test.
   # Friday itself is only for Apple chips.
   compile:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:

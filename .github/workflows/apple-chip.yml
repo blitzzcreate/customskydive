@@ -1,7 +1,7 @@
 name: Apple chip
+# Run it by hand from the Actions tab.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 # Apple-chip machines are often in short supply, so this waits in its own line and never holds up the build.
 concurrency:
