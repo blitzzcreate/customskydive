@@ -51,7 +51,12 @@ jobs:
         run: |
           gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --target "$GITHUB_SHA" \
             --title "Friday preview" --notes "The newest test build of Friday, for Macs with an Apple chip and macOS 26 or later. See the README to install it."
-          gh release upload preview build/Friday.dmg --clobber
+          # GitHub sometimes fails between deleting the old file and saving the new one, which breaks the link.
+          for attempt in 1 2 3 4 5; do
+            gh release upload preview build/Friday.dmg --clobber && exit 0
+            sleep $((attempt * 10))
+          done
+          exit 1
 
   # Runs what it can on an Intel Mac, which is quicker to get. See apple-chip.yml for the full test.
   # Friday itself is only for Apple chips.
