@@ -78,21 +78,42 @@ struct BubbleView: View {
     var isUser: Bool
 
     var body: some View {
-        ScrollView {
-            Text(text)
-                .font(.system(size: 14))
-                .italic(isUser)
-                .foregroundStyle(isUser ? .secondary : .primary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+        Group {
+            // A scroll view always fills the space it's given, so only long replies get one.
+            if text.count < 420 {
+                label
+            } else {
+                ScrollView { label }
+                    .defaultScrollAnchor(.bottom)
+                    .frame(height: 230)
+            }
         }
-        .defaultScrollAnchor(.bottom)
-        .scrollBounceBehavior(.basedOnSize)
-        .fixedSize(horizontal: false, vertical: text.count < 420)
-        .frame(maxHeight: 230)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.15)))
+    }
+
+    private var label: some View {
+        Text(text)
+            .font(.system(size: 14))
+            .italic(isUser)
+            .foregroundStyle(isUser ? .secondary : .primary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+    }
+}
+
+/// Has its own colors because standard buttons fade out in a window that isn't in front, and Friday's never is.
+struct SetupButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(Color(red: 0.05, green: 0.45, blue: 1).opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .contentShape(Capsule())
     }
 }
 
@@ -106,8 +127,7 @@ struct RootView: View {
             if !friday.bubble.isEmpty { BubbleView(text: friday.bubble, isUser: friday.bubbleIsUser) }
             if let title = friday.buttonTitle {
                 Button(title) { friday.pressButton() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(SetupButtonStyle())
                     .padding(.top, 10)
             }
             if friday.isTyping {

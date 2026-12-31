@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Always for Apple chips, even when built on an Intel Mac.
-options=(-c release --product Friday --triple arm64-apple-macosx26.0)
+options=(-c "${FRIDAY_BUILD:-release}" --product Friday --triple arm64-apple-macosx26.0)
 swift build "${options[@]}"
 products="$(swift build "${options[@]}" --show-bin-path)"
 
